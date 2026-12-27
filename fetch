@@ -1,0 +1,40 @@
+#!/bin/bash
+# Prints one JSON object with the weather of Deutscher Wetterdienst, served by
+# Bright Sky (https://brightsky.dev). The place is the one Omarchy's own weather
+# uses: `omarchy weather location`, or detected from the IP address when unset.
+# Another place: fetch LAT LON NAME. Where nothing is measured (abroad), the
+# forecast for this hour stands in for the current weather.
+# Coordinates are rounded to about a kilometre before they are sent.
+set -o pipefail
+export LC_ALL=C
+api=https://api.brightsky.dev
+get() { curl -fsS --proto '=https' --connect-timeout 6 --max-time 20 --max-filesize 2000000 "$1"; }
+
+ok='(.latitude | type == "number") and (.longitude | type == "number")'
+if (( $# == 3 )); then
+  place=$(jq -cn --arg a "$1" --arg b "$2" --arg n "$3" '{name: $n, latitude: ($a | tonumber), longitude: ($b | tonumber)}') || exit 2
+else
+  place=$(cat "$HOME/.local/state/omarchy/settings/weather.json" 2>/dev/null)
+  jq -e "$ok" >/dev/null 2>&1 <<<"$place" || place=$(get https://geo.omarchy.org/)
+fi
+jq -e "$ok" >/dev/null 2>&1 <<<"$place" || { echo "no location" >&2; exit 2; }
+read -r lat lon < <(jq -r '"\(.latitude) \(.longitude)"' <<<"$place")
+lat=$(printf '%.2f' "$lat") || exit 2
+lon=$(printf '%.2f' "$lon") || exit 2
+at="lat=$lat&lon=$lon"
+
+current=$(get "$api/current_weather?$at" 2>/dev/null) || current=null
+hourly=$(get "$api/weather?$at&date=$(date +%F)&last_date=$(date -d '+7 days' +%F)") || exit 3
+alerts=$(get "$api/alerts?$at") || alerts='{"alerts":[]}'
+
+jq -cn --argjson place "$place" --argjson lat "$lat" --argjson lon "$lon" \
+  --slurpfile c <(printf '%s' "$current") --slurpfile h <(printf '%s' "$hourly") --slurpfile a <(printf '%s' "$alerts") '
+  (if $c[0] then $c[0] else
+    (now as $now | $h[0].weather | map(select(.temperature != null)) | min_by((.timestamp | sub("\\+00:00$"; "Z") | fromdateiso8601) - $now | fabs)) as $n
+    | if $n then {weather: $n, sources: [$h[0].sources[] | select(.id == $n.source_id)]} else error("no data") end end) as $cur |
+  { place: ($place.name // "" | tostring | .[:60]), lat: $lat, lon: $lon,
+    station: ($cur.sources[0].station_name // "" | tostring | .[:60]),
+    region: ($a[0].location.state // "" | tostring | .[:60]), forecast: ($c[0] == null),
+    current: $cur.weather,
+    hourly: [$h[0].weather[:240][] | {timestamp, temperature, precipitation, precipitation_probability, cloud_cover, condition, icon}],
+    alerts: [$a[0].alerts[:5][] | {event: (.event_de // .event_en // "" | tostring | .[:80]), headline: (.headline_de // .headline_en // "" | tostring | .[:160]), severity, onset, expires}] }'

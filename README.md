@@ -1,0 +1,72 @@
+# Wetter for Omarchy
+
+Weather from [Deutscher Wetterdienst](https://www.dwd.de) (DWD) in the [Omarchy](https://omarchy.org) bar. A click opens a card with a live rendered sky behind the numbers: sun, drifting clouds, sunset, rain on the glass, lightning, snow, fog, and a starry night with the moon in its current phase.
+
+![The weather card and its skies](preview.png)
+
+*Wetter aus Daten des Deutschen Wetterdienstes für die Omarchy-Leiste, mit einem lebendig gezeichneten Himmel. Die Karte erscheint auf Deutsch oder Englisch, je nach Systemsprache.*
+
+## Install
+
+```bash
+omarchy plugin add https://github.com/gfilios/omarchy-wetter.git --enable
+```
+
+It needs Omarchy with the Quickshell bar, and `curl` and `jq`. The shaders come compiled.
+
+## Use
+
+| Input | What it does |
+|---|---|
+| Left click | Open or close the card |
+| Right click | Fetch again |
+| Middle click | Preview the different skies |
+| Click on the place name | Choose, search for or remove places (up to 12) |
+| Left / Right | Previous or next place |
+| Escape | Close |
+| Click on a warning | Open DWD's warnings page |
+| `dwd.de` | Open DWD's page for the region |
+
+The first place is the one Omarchy uses for its own weather.
+
+From a terminal or a keybinding:
+
+```bash
+omarchy-shell gfilios.wetter toggle      # open or close the card
+omarchy-shell gfilios.wetter refresh     # fetch again
+omarchy-shell gfilios.wetter places      # open the list of places
+omarchy-shell gfilios.wetter demo storm  # clear, clouds, overcast, sunset, rain, storm, snow, fog, night
+omarchy-shell gfilios.wetter demo off    # back to the real weather
+```
+
+## Coverage
+
+DWD measures in Germany. For places abroad the card uses DWD's forecast for the current hour where there is one, and says so. Official warnings exist for Germany only and are shown in German.
+
+## Network access and privacy
+
+The plugin has no account, no key and no tracking. It talks to:
+
+- `api.brightsky.dev` for the weather, when the shell starts and every 15 minutes (every 2 minutes after a failure). Coordinates are rounded to two decimals, about a kilometre, before they are sent.
+- `geo.omarchy.org` to find your location from your IP address, only if no location is set in Omarchy.
+- `geocoding-api.open-meteo.com`, only while you search for a place.
+
+Your places are kept in `~/.local/state/omarchy/gfilios.wetter.json`.
+
+## Development
+
+```bash
+node tests/model.test.js   # tests
+./build-shaders.sh         # after changing a shader; needs qsb from qt6-shadertools
+omarchy plugin validate .
+```
+
+Strings are in `i18n/`. To add a language, copy `en.json` to its language code and translate it.
+
+## Data and license
+
+- Weather data: [Deutscher Wetterdienst](https://www.dwd.de/copyright), served by [Bright Sky](https://brightsky.dev), rearranged and summarised for the card. This project is not affiliated with DWD.
+- Place search: [Open-Meteo](https://open-meteo.com) with data from [GeoNames](https://www.geonames.org), CC BY 4.0.
+- Code: [MIT](LICENSE).
+
+Built with the help of [Claude Code](https://claude.com/claude-code).
