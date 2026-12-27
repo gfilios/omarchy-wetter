@@ -43,11 +43,56 @@ function parse(text) {
     // mm per hour right now, from the last ten minutes where there are any
     rate: Math.max((num(c.precipitation_10) || 0) * 6, num(c.precipitation_60) || 0),
     hours: hours,
-    alerts: (Array.isArray(raw.alerts) ? raw.alerts : []).slice(0, 5).map(function(a) {
-      return { text: String(a.headline || a.event || ""), severity: String(a.severity || "") }
-    }).filter(function(a) { return a.text !== "" })
+    radar: (Array.isArray(raw.radar) ? raw.radar : []).slice(0, 30).map(function(r) {
+      return { time: new Date(r && r.timestamp), rate: Math.max(0, num(r && r.rate) || 0) }
+    }).filter(function(r) { return !isNaN(r.time) }),
+    alerts: (Array.isArray(raw.alerts) ? raw.alerts : []).slice(0, 5).map(alert).filter(function(a) { return a.de.title !== "" || a.en.title !== "" })
   }
 }
+
+// ---- official warnings, in German and English
+var LEVELS = ["minor", "moderate", "severe", "extreme"]
+function alert(a) {
+  a = a || {}
+  function date(v) { var d = new Date(v); return v && !isNaN(d) ? d : null }
+  function words(t) {
+    t = t || {}
+    function tidy(v) { return String(v || "").replace(/[ \t]*\r?\n\s*/g, "\n").trim().slice(0, 900) }
+    return { title: tidy(t.headline).slice(0, 160), description: tidy(t.description), instruction: tidy(t.instruction) }
+  }
+  return { level: Math.max(0, LEVELS.indexOf(a.severity)) + 1, onset: date(a.onset), expires: date(a.expires), de: words(a.de), en: words(a.en) }
+}
+function alertWords(a, language) {
+  var first = /^de/.test(language || "") ? a.de : a.en
+  return first.title !== "" ? first : first === a.de ? a.en : a.de
+}
+function alertKey(a) { return a.level + "|" + (a.onset ? a.onset.getTime() : "") + "|" + a.de.title + a.en.title }
+
+// ---- rain in the next two hours, from the radar. null when it stays dry.
+// kind: "until" (raining, ends at `end`), "on" (raining, no end in sight),
+// "from" (starts at `start`, lasts `minutes`), "fromOn" (starts, no end in sight)
+var WET = 0.1
+function nowcast(radar, now) {
+  var bars = radar.filter(function(r) { return r.time.getTime() > now.getTime() - 150000 }).slice(0, 25)
+  if (bars.length < 4) return null
+  var wet = bars.map(function(b) { return b.rate >= WET })
+  var from = wet.indexOf(true)
+  if (from < 0) return null
+  // Breaks of up to ten minutes belong to the same rain
+  var to = from
+  for (var i = from + 1; i < bars.length && i - to <= 3; i++) if (wet[i]) to = i
+  var ends = to < bars.length - 1
+  var raining = from === 0
+  return {
+    bars: bars, start: bars[from].time, end: bars[to].time, last: bars[bars.length - 1].time,
+    minutes: (to - from + 1) * 5, kind: raining ? (ends ? "until" : "on") : (ends ? "from" : "fromOn"),
+    strength: strength(bars.slice(from, to + 1).reduce(function(m, b) { return Math.max(m, b.rate) }, 0))
+  }
+}
+// DWD's steps for rain: light below 2.5 mm/h, heavy from 10 mm/h
+function strength(rate) { return rate < 2.5 ? "light" : rate < 10 ? "moderate" : "heavy" }
+// Bar height 0..1: light rain stays visible, a downpour fills the chart
+function barHeight(rate) { return rate < WET ? 0 : clamp(0.1 + 0.9 * Math.sqrt(rate / 25), 0.1, 1) }
 
 function upcoming(hours, now, count) {
   var from = now.getTime() - 3600000
@@ -219,6 +264,18 @@ function dwdUrl(state) {
 
 var DEMOS = ["clear", "clouds", "overcast", "sunset", "rain", "storm", "snow", "fog", "night"]
 
+// A shower for the previews, so the chart can be seen on a dry day
+function demoRadar(name, now) {
+  if (name !== "rain" && name !== "storm") return []
+  var out = [], base = Math.floor(now.getTime() / 300000) * 300000
+  for (var i = 0; i < 25; i++) {
+    var x = name === "rain" ? (i - 4) / 13 : (i + 3) / 20
+    var rate = x < 0 || x > 1 ? 0 : Math.sin(x * Math.PI) * (name === "rain" ? 4 : 22) * (0.75 + 0.25 * Math.sin(i * 1.9))
+    out.push({ time: new Date(base + i * 300000), rate: rate })
+  }
+  return out
+}
+
 function demo(name) {
   var base = { sunElev: 32, cover: 0.05, storm: 0, rain: 0, snow: 0, fog: 0, wind: 0.2, thunder: false, glow: 1, moonLit: 0.7, sunX: 0.76, sunY: 0.15 }
   var sets = {
@@ -236,4 +293,4 @@ function demo(name) {
 
 function compass(deg) { return ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round((((deg % 360) + 360) % 360) / 45) % 8] }
 
-if (typeof module !== "undefined") module.exports = { clean: clean, parsePlaces: parsePlaces, placeKey: placeKey, geocodeUrl: geocodeUrl, geocodeResults: geocodeResults, dwdUrl: dwdUrl, DWD_REGIONS: DWD_REGIONS, DWD_WARNINGS: DWD_WARNINGS, DEMOS: DEMOS, number: number, parse: parse, upcoming: upcoming, days: days, sun: sun, sunTimes: sunTimes, scene: scene, demo: demo, compass: compass, icon: icon, moonLit: moonLit }
+if (typeof module !== "undefined") module.exports = { nowcast: nowcast, barHeight: barHeight, demoRadar: demoRadar, alertWords: alertWords, alertKey: alertKey, clean: clean, parsePlaces: parsePlaces, placeKey: placeKey, geocodeUrl: geocodeUrl, geocodeResults: geocodeResults, dwdUrl: dwdUrl, DWD_REGIONS: DWD_REGIONS, DWD_WARNINGS: DWD_WARNINGS, DEMOS: DEMOS, number: number, parse: parse, upcoming: upcoming, days: days, sun: sun, sunTimes: sunTimes, scene: scene, demo: demo, compass: compass, icon: icon, moonLit: moonLit }

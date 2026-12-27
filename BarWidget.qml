@@ -32,7 +32,8 @@ BarWidget {
   readonly property var scene: demo !== "" ? Model.demo(demo) : weather ? Model.scene(weather, now) : null
 
   function close() { popupOpen = false }
-  onPopupOpenChanged: if (!popupOpen) card.picking = false
+  // Rain on the radar changes quickly, so opening asks again after five minutes
+  onPopupOpenChanged: if (popupOpen) request(selected, 300000); else { card.picking = false; card.openAlert = "" }
   onSelectedChanged: request(selected, 900000)
 
   // ---- places, kept in a small file of their own

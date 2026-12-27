@@ -26,6 +26,9 @@ Item {
   signal openUrl(string url)
 
   readonly property var hours: weather ? Model.upcoming(weather.hours, now, 24) : []
+  readonly property var nowcast: weather ? Model.nowcast(demo !== "" ? Model.demoRadar(demo, now) : weather.radar, now) : null
+  property string openAlert: ""
+  onSelectedChanged: openAlert = ""
   readonly property var days: weather ? Model.days(weather.hours, now, 7) : []
   readonly property var sunTimes: weather ? Model.sunTimes(now, weather.lat, weather.lon) : ({ rise: null, set: null })
   readonly property real weekMin: days.reduce(function(m, d) { return Math.min(m, d.min) }, 99)
@@ -37,6 +40,20 @@ Item {
 
   function deg(v) { return Model.number(v, 0) + "°" }
   function clock(d) { return d ? locale.toString(d, "HH:mm") : "–" }
+  function rainSentence() {
+    var n = nowcast
+    if (!n) return ""
+    // The radar cannot tell snow from rain, so near freezing neither is claimed
+    var s = strings.t((demo === "" && weather && weather.temp < 2 ? "precip." : "rain.") + n.kind)
+    return n.kind === "from" ? s.arg(clock(n.start)).arg(n.minutes) : s.arg(clock(n.kind === "until" ? n.end : n.kind === "on" ? n.last : n.start))
+  }
+  function period(a) {
+    var day = "ddd HH:mm"
+    var from = a.onset ? locale.toString(a.onset, day) : ""
+    if (!a.expires) return from
+    var same = a.onset && a.onset.toDateString() === a.expires.toDateString()
+    return (from !== "" ? from + " – " : "– ") + locale.toString(a.expires, same ? "HH:mm" : day)
+  }
   function value(v, decimals, unit) { return v === null ? "–" : Model.number(v, decimals, Commons.I18n.decimal) + " " + unit }
   function tempColor(t) {
     var stops = [[-10, "#7aa7ff"], [0, "#7fd0ff"], [10, "#8fe3b0"], [20, "#ffd76a"], [30, "#ff8a4c"], [38, "#ff5a4c"]]
@@ -150,24 +167,105 @@ Item {
       }
     }
 
+    // Official warnings; a click unfolds what, when and what to do
     Repeater {
       model: root.weather && !root.picking ? root.weather.alerts : []
       Glass {
         id: alertBox
         required property var modelData
-        height: alertText.implicitHeight + Style.space(14)
-        color: modelData.severity === "extreme" || modelData.severity === "severe" ? Qt.rgba(0.62, 0.08, 0.08, 0.88) : Qt.rgba(0.55, 0.30, 0.02, 0.88)
-        Label {
-          id: alertText
-          anchors.verticalCenter: parent.verticalCenter
-          x: Style.space(10)
-          width: parent.width - Style.space(20)
-          text: "\u{F0026}  " + alertBox.modelData.text
-          wrapMode: Text.WordWrap
-          maximumLineCount: 3
-          font.bold: true
+        readonly property var words: Model.alertWords(modelData, Commons.I18n.language)
+        readonly property string key: Model.alertKey(modelData)
+        readonly property bool unfolded: root.openAlert === key
+        height: alertColumn.implicitHeight + Style.space(14)
+        color: ["#d8705a00", "#dc944200", "#e09e1414", "#e0720f78"][modelData.level - 1]
+        border.color: Qt.rgba(1, 1, 1, alertArea.containsMouse ? 0.6 : 0.14)
+        MouseArea {
+          id: alertArea
+          anchors.fill: parent
+          hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+          onClicked: root.openAlert = alertBox.unfolded ? "" : alertBox.key
         }
-        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.openUrl(Model.DWD_WARNINGS) }
+        Column {
+          id: alertColumn
+          x: Style.space(10); y: Style.space(7)
+          width: parent.width - Style.space(20)
+          spacing: Style.space(6)
+          Item {
+            width: parent.width
+            height: alertTitle.implicitHeight
+            Label {
+              id: alertTitle
+              width: parent.width - Style.space(24)
+              text: "\u{F0026}  " + alertBox.words.title
+              wrapMode: Text.WordWrap
+              maximumLineCount: 3
+              font.bold: true
+            }
+            Label { anchors.right: parent.right; text: alertBox.unfolded ? "\u{F0143}" : "\u{F0140}" }
+          }
+          Label {
+            visible: alertBox.unfolded
+            width: parent.width
+            text: root.period(alertBox.modelData) + "  ·  " + root.strings.t("alert.level").arg(alertBox.modelData.level)
+            font.pixelSize: Style.font.bodySmall
+            font.bold: true
+            wrapMode: Text.WordWrap
+          }
+          Label { visible: alertBox.unfolded && text !== ""; width: parent.width; text: alertBox.words.description; wrapMode: Text.WordWrap }
+          Label { visible: alertBox.unfolded && text !== ""; width: parent.width; text: alertBox.words.instruction; wrapMode: Text.WordWrap; font.pixelSize: Style.font.bodySmall }
+          Label {
+            visible: alertBox.unfolded
+            text: root.strings.t("alert.link") + " \u{F03CC}"
+            font.bold: true
+            font.underline: alertLink.containsMouse
+            MouseArea { id: alertLink; anchors.fill: parent; anchors.margins: -Style.space(4); hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openUrl(Model.DWD_WARNINGS) }
+          }
+        }
+      }
+    }
+
+    // Rain in the next two hours; only there when some is coming
+    Glass {
+      visible: root.nowcast !== null && !root.picking
+      height: rainColumn.implicitHeight + Style.space(14)
+      Column {
+        id: rainColumn
+        x: Style.space(10); y: Style.space(7)
+        width: parent.width - Style.space(20)
+        spacing: Style.space(5)
+        Item {
+          width: parent.width
+          height: rainText.implicitHeight
+          Label { id: rainText; width: parent.width - rainStrength.implicitWidth - Style.space(8); text: root.rainSentence(); font.bold: true; wrapMode: Text.WordWrap }
+          Label { id: rainStrength; anchors { right: parent.right; baseline: rainText.baseline } text: root.nowcast ? root.strings.t("rain." + root.nowcast.strength) : ""; font.pixelSize: Style.font.bodySmall; color: "#8fd3ff" }
+        }
+        Item {
+          id: chart
+          width: parent.width
+          height: Style.space(40)
+          readonly property int count: root.nowcast ? root.nowcast.bars.length : 1
+          Repeater {
+            model: root.nowcast ? root.nowcast.bars : []
+            Rectangle {
+              required property var modelData
+              required property int index
+              readonly property real part: Model.barHeight(modelData.rate)
+              x: Math.round(index * chart.width / chart.count)
+              width: Math.max(2, Math.round(chart.width / chart.count) - Style.space(3))
+              height: part > 0 ? Math.max(Style.space(4), Math.round(chart.height * part)) : Style.space(2)
+              y: chart.height - height
+              radius: Math.min(width, height) / 2
+              color: part === 0 ? Qt.rgba(1, 1, 1, 0.22) : modelData.rate < 2.5 ? "#8fd3ff" : modelData.rate < 10 ? "#4fa8ff" : "#c08bff"
+            }
+          }
+        }
+        Item {
+          width: parent.width
+          height: rainNow.implicitHeight
+          Label { id: rainNow; text: root.strings.t("now"); font.pixelSize: Style.font.bodySmall; color: "#c3cee0" }
+          Label { anchors.horizontalCenter: parent.horizontalCenter; text: root.nowcast ? root.clock(root.nowcast.bars[Math.floor(chart.count / 2)].time) : ""; font.pixelSize: Style.font.bodySmall; color: "#c3cee0" }
+          Label { anchors.right: parent.right; text: root.nowcast ? root.clock(root.nowcast.last) : ""; font.pixelSize: Style.font.bodySmall; color: "#c3cee0" }
+        }
       }
     }
 

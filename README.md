@@ -24,7 +24,7 @@ It needs Omarchy with the Quickshell bar, and `curl` and `jq`. The shaders come 
 | Click on the place name | Choose, search for or remove places (up to 12) |
 | Left / Right | Previous or next place |
 | Escape | Close |
-| Click on a warning | Open DWD's warnings page |
+| Click on a warning | Unfold when it applies, what to expect and what to do |
 | `dwd.de` | Open DWD's page for the region |
 
 The first place is the one Omarchy uses for its own weather.
@@ -39,19 +39,31 @@ omarchy-shell gfilios.wetter demo storm  # clear, clouds, overcast, sunset, rain
 omarchy-shell gfilios.wetter demo off    # back to the real weather
 ```
 
+## Rain and warnings
+
+- **Rain in the next two hours**, in steps of five minutes from DWD's radar, for the few square kilometres around the place. It appears only when some is coming.
+- **Official warnings** in the color of their level, with the full text a click away.
+
 ## Coverage
 
-DWD measures in Germany. For places abroad the card uses DWD's forecast for the current hour where there is one, and says so. Official warnings exist for Germany only and are shown in German.
+DWD measures in Germany. For places abroad the card uses DWD's forecast for the current hour where there is one, and says so. The radar reaches Germany and a little beyond. Official warnings exist for Germany only, in German or English.
 
 ## Network access and privacy
 
 The plugin has no account, no key and no tracking. It talks to:
 
-- `api.brightsky.dev` for the weather, when the shell starts and every 15 minutes (every 2 minutes after a failure). Coordinates are rounded to two decimals, about a kilometre, before they are sent.
+- `api.brightsky.dev` for the weather, when the shell starts, every 15 minutes (every 2 minutes after a failure), and when you open the card and the data is older than 5 minutes. Coordinates are rounded to two decimals, about a kilometre, before they are sent.
 - `geo.omarchy.org` to find your location from your IP address, only if no location is set in Omarchy.
 - `geocoding-api.open-meteo.com`, only while you search for a place.
 
 Your places are kept in `~/.local/state/omarchy/gfilios.wetter.json`.
+
+## Remove
+
+```bash
+omarchy plugin remove gfilios.wetter
+rm ~/.local/state/omarchy/gfilios.wetter.json   # your places
+```
 
 ## Development
 

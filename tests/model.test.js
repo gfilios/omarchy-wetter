@@ -6,7 +6,7 @@ assert(Math.abs(M.sun(new Date("2026-06-21T11:24:00Z"), 51.32, 9.5).elevation - 
 assert(Math.abs(M.sun(new Date("2026-12-27T11:23:00Z"), 51.32, 9.5).elevation - 15.4) < 0.4)
 const t = M.sunTimes(new Date("2026-12-27T12:00:00+01:00"), 51.32, 9.5)
 console.log("rise", t.rise.toLocaleTimeString("de"), "set", t.set.toLocaleTimeString("de"))
-const raw = { place: "<img src=x>", station: "S", lat: 51.32, lon: 9.5, current: { timestamp: "2026-12-27T09:30:00Z", temperature: 1, icon: "evil", condition: "snow", cloud_cover: 90, precipitation_10: 0.2 }, hourly: [], alerts: [{ headline: "Sturm", severity: "severe" }] }
+const raw = { place: "<img src=x>", station: "S", lat: 51.32, lon: 9.5, current: { timestamp: "2026-12-27T09:30:00Z", temperature: 1, icon: "evil", condition: "snow", cloud_cover: 90, precipitation_10: 0.2 }, hourly: [], alerts: [{ severity: "severe", onset: "2026-12-27T23:00:00Z", expires: null, de: { headline: "Sturm", description: "a \n  b" } }, { de: {} }, null] }
 const w = M.parse(JSON.stringify(raw))
 assert.strictEqual(w.icon, "cloudy"); assert.strictEqual(w.alerts.length, 1)
 const s = M.scene(w, new Date("2026-12-27T09:30:00Z"))
@@ -36,4 +36,23 @@ assert(M.geocodeUrl("a&b c", "pt-BR").endsWith("language=pt&format=json&name=a%2
 for (const [s, u] of [["Nordrhein-Westfalen", "nrw"], ["Niedersachsen", "nib"], ["Sachsen-Anhalt", "saa"], ["Freistaat Sachsen", "sac"], ["Freie Hansestadt Bremen", "nib"], ["Freie und Hansestadt Hamburg", "shh"], ["Land Berlin", "bbb"], ["Thüringen", "thu"], ["Saarland", "rps"]])
   assert(M.dwdUrl(s).endsWith("/" + u + "_node.html"), s)
 assert(M.dwdUrl("").endsWith("vorort/_node.html"))
+// Warnings
+assert.strictEqual(w.alerts[0].level, 3); assert.strictEqual(w.alerts[0].expires, null)
+assert.strictEqual(M.alertWords(w.alerts[0], "de").description, "a\nb"); assert.strictEqual(M.alertWords(w.alerts[0], "fr").title, "Sturm")
+// Rain ahead: [rates per five minutes] => kind, minutes
+const t0 = new Date("2026-12-27T12:00:00Z")
+const radar = rates => Array.from({ length: 25 }, (_, i) => ({ time: new Date(+t0 + i * 300000), rate: rates[i] || 0 }))
+const cast = rates => { const n = M.nowcast(radar(rates), t0); return n && [n.kind, n.minutes, n.strength] }
+assert.strictEqual(cast([]), null); assert.strictEqual(cast([0.05, 0.05]), null); assert.strictEqual(M.nowcast([], t0), null)
+assert.deepStrictEqual(cast([1, 1, 3]), ["until", 15, "moderate"])
+assert.deepStrictEqual(cast(Array(25).fill(12)), ["on", 125, "heavy"])
+assert.deepStrictEqual(cast([0, 0, 1, 0, 0, 1]), ["from", 20, "light"])       // ten dry minutes: one shower
+assert.deepStrictEqual(cast([0, 0, 1, 0, 0, 0, 1]), ["from", 5, "light"])     // fifteen: two
+assert.deepStrictEqual(cast([0, 0].concat(Array(23).fill(1))), ["fromOn", 115, "light"])
+assert.strictEqual(M.nowcast(radar([1, 1]), new Date(+t0 + 3600000)), null)   // over by now
+assert.strictEqual(M.barHeight(0), 0); assert.strictEqual(M.barHeight(500), 1)
+assert(M.nowcast(M.demoRadar("rain", t0), t0).kind === "from" && M.nowcast(M.demoRadar("storm", t0), t0).kind === "until" && M.nowcast(M.demoRadar("clear", t0), t0) === null)
+// Both languages have the same strings
+const keys = l => Object.keys(JSON.parse(fs.readFileSync(__dirname + "/../i18n/" + l + ".json", "utf8"))).sort()
+assert.deepStrictEqual(keys("de"), keys("en"))
 console.log("ok")
