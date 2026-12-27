@@ -276,6 +276,41 @@ function demoRadar(name, now) {
   return out
 }
 
+// ---- radar map: Web Mercator metres, same as in fetch-radar and build-map.py
+var MAP = { west: 600000, south: 5950000, east: 1720000, north: 7390000 }
+var CITIES = [["Berlin", 52.52, 13.40], ["Hamburg", 53.55, 9.99], ["München", 48.14, 11.58], ["Köln", 50.94, 6.96], ["Frankfurt", 50.11, 8.68],
+  ["Stuttgart", 48.78, 9.18], ["Leipzig", 51.34, 12.37], ["Hannover", 52.37, 9.73], ["Rostock", 54.09, 12.10], ["Nürnberg", 49.45, 11.08]]
+// Position on the map, 0..1 from the top left; null outside
+function mapPoint(lat, lon) {
+  var r = 6378137, rad = Math.PI / 180
+  var x = (lon * rad * r - MAP.west) / (MAP.east - MAP.west)
+  var y = (MAP.north - r * Math.log(Math.tan(Math.PI / 4 + lat * rad / 2))) / (MAP.north - MAP.south)
+  return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x: x, y: y } : null
+}
+// Cities for orientation, without those whose name would run into the place's
+function mapCities(place) {
+  return CITIES.map(function(c) { var p = mapPoint(c[1], c[2]); return { name: c[0], x: p.x, y: p.y } })
+    .filter(function(c) { return !place || Math.abs(c.x - place.x) > 0.24 || Math.abs(c.y - place.y) > 0.045 })
+}
+function parseRadarMap(line) {
+  var raw
+  try { raw = JSON.parse(line) } catch (e) { return null }
+  if (!raw || num(raw.run) === null || !Array.isArray(raw.frames)) return null
+  var frames = raw.frames.slice(0, 40).filter(function(f) {
+    return f && num(f.time) !== null && /^\/[\w\/.-]+\/gfilios\.wetter\/\d+-\d+\.png$/.test(f.file)
+  }).map(function(f) { return { time: f.time, file: f.file } })
+  return frames.length === 0 ? null : { run: raw.run, last: raw.last === true, frames: frames }
+}
+// The two pictures around a moment and how far it is between them
+function framesAt(frames, time) {
+  if (frames.length === 0) return { first: -1, second: -1, blend: 0 }
+  var i = 0
+  while (i < frames.length - 1 && frames[i + 1].time <= time) i++
+  var j = Math.min(i + 1, frames.length - 1)
+  var f = j === i ? 0 : clamp((time - frames[i].time) / (frames[j].time - frames[i].time), 0, 1)
+  return { first: i, second: j, blend: f }
+}
+
 function demo(name) {
   var base = { sunElev: 32, cover: 0.05, storm: 0, rain: 0, snow: 0, fog: 0, wind: 0.2, thunder: false, glow: 1, moonLit: 0.7, sunX: 0.76, sunY: 0.15 }
   var sets = {
@@ -293,4 +328,4 @@ function demo(name) {
 
 function compass(deg) { return ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round((((deg % 360) + 360) % 360) / 45) % 8] }
 
-if (typeof module !== "undefined") module.exports = { nowcast: nowcast, barHeight: barHeight, demoRadar: demoRadar, alertWords: alertWords, alertKey: alertKey, clean: clean, parsePlaces: parsePlaces, placeKey: placeKey, geocodeUrl: geocodeUrl, geocodeResults: geocodeResults, dwdUrl: dwdUrl, DWD_REGIONS: DWD_REGIONS, DWD_WARNINGS: DWD_WARNINGS, DEMOS: DEMOS, number: number, parse: parse, upcoming: upcoming, days: days, sun: sun, sunTimes: sunTimes, scene: scene, demo: demo, compass: compass, icon: icon, moonLit: moonLit }
+if (typeof module !== "undefined") module.exports = { mapPoint: mapPoint, mapCities: mapCities, parseRadarMap: parseRadarMap, framesAt: framesAt, nowcast: nowcast, barHeight: barHeight, demoRadar: demoRadar, alertWords: alertWords, alertKey: alertKey, clean: clean, parsePlaces: parsePlaces, placeKey: placeKey, geocodeUrl: geocodeUrl, geocodeResults: geocodeResults, dwdUrl: dwdUrl, DWD_REGIONS: DWD_REGIONS, DWD_WARNINGS: DWD_WARNINGS, DEMOS: DEMOS, number: number, parse: parse, upcoming: upcoming, days: days, sun: sun, sunTimes: sunTimes, scene: scene, demo: demo, compass: compass, icon: icon, moonLit: moonLit }

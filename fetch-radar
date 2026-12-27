@@ -1,0 +1,38 @@
+#!/bin/bash
+# Fetches DWD's radar pictures for the map: the last hour and the forecast for
+# the next two, one every ten minutes. Prints a line of JSON whenever there are
+# more to show: {"run", "last", "frames": [{"time", "file"}]}.
+# Called only while the map is open. The pictures live in the session's runtime
+# folder (memory, gone after logging out) and are fetched once per run.
+set -o pipefail
+export LC_ALL=C
+[[ -d $XDG_RUNTIME_DIR ]] || { echo "no runtime folder" >&2; exit 2; }
+dir=$XDG_RUNTIME_DIR/gfilios.wetter
+mkdir -p -m 700 "$dir" && cd "$dir" || exit 2
+exec 9>lock; flock -w 60 9 || exit 2
+
+# A picture is out about five minutes after it was measured
+run=$(( ($(date +%s) - 300) / 300 * 300 ))
+url="https://maps.dwd.de/geoserver/dwd/wms?service=WMS&version=1.1.1&request=GetMap&layers=Niederschlagsradar&styles=&srs=EPSG:3857&bbox=600000,5950000,1720000,7390000&width=700&height=900&format=image/png8&transparent=true&time="
+png() { [[ $(head -c 8 "$1" 2>/dev/null | od -An -tx1 | tr -d ' \n') == 89504e470d0a1a0a ]]; }
+
+shopt -s nullglob
+fetch() { # MINUTES...: fetches what is missing, then prints all there is
+  local want=() m t f
+  for m; do
+    t=$(( run + m * 60 ))
+    [[ -f $run-$t.png ]] || want+=(-o "$run-$t.part" "$url$(date -u -d "@$t" +%FT%H:%M:00.000Z)")
+  done
+  (( ${#want[@]} )) && curl -fsS --proto '=https' --parallel --parallel-max 3 --connect-timeout 6 --max-time 30 --max-filesize 1000000 "${want[@]}"
+  for f in "$run"-*.part; do if png "$f"; then mv "$f" "${f%.part}.png"; else rm -f "$f"; fi; done
+  files=("$run"-*.png)
+  (( ${#files[@]} )) || return 1
+  printf '%s\n' "${files[@]}" | jq -Rnc --arg dir "$dir" --argjson run "$run" --argjson last "$last" \
+    '{run: $run, last: $last, frames: [inputs | {time: (capture("-(?<t>[0-9]+)\\.png$").t | tonumber), file: ($dir + "/" + .)}] | sort_by(.time)}'
+}
+# The current picture first, so there is something to see at once
+last=false
+fetch 0 && fetch 10 20 30 40 50 60
+last=true
+fetch {-60..120..10} || { echo "radar pictures unavailable" >&2; exit 3; }
+for f in [0-9]*-[0-9]*.png [0-9]*-[0-9]*.part; do [[ $f == "$run"-* ]] || rm -f "$f"; done

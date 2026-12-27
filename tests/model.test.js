@@ -52,6 +52,19 @@ assert.deepStrictEqual(cast([0, 0].concat(Array(23).fill(1))), ["fromOn", 115, "
 assert.strictEqual(M.nowcast(radar([1, 1]), new Date(+t0 + 3600000)), null)   // over by now
 assert.strictEqual(M.barHeight(0), 0); assert.strictEqual(M.barHeight(500), 1)
 assert(M.nowcast(M.demoRadar("rain", t0), t0).kind === "from" && M.nowcast(M.demoRadar("storm", t0), t0).kind === "until" && M.nowcast(M.demoRadar("clear", t0), t0) === null)
+// Radar map
+const near = (p, x, y) => Math.abs(p.x - x) < 0.002 && Math.abs(p.y - y) < 0.002
+assert(near(M.mapPoint(51.32, 9.5), 0.4085, 0.4937)); assert.strictEqual(M.mapPoint(39.57, 2.65), null)
+assert(!M.mapCities(M.mapPoint(51.0, 7.0)).some(c => c.name === "Köln")); assert(M.mapCities(null).length === 10)
+const file = "/run/user/1000/gfilios.wetter/1-2.png"
+assert.strictEqual(M.parseRadarMap("x"), null)
+assert.strictEqual(M.parseRadarMap(JSON.stringify({ run: 1, frames: [{ time: 1, file: "https://evil.example/a.png" }, { time: 1, file: "/gfilios.wetter/../1-2.png" }] })), null)
+assert.strictEqual(M.parseRadarMap(JSON.stringify({ run: 1, last: true, frames: [{ time: 2, file }, null] })).frames.length, 1)
+const fr = [0, 600, 1200].map(time => ({ time }))
+assert.deepStrictEqual(M.framesAt(fr, 900), { first: 1, second: 2, blend: 0.5 }); assert.deepStrictEqual(M.framesAt(fr, 9999), { first: 2, second: 2, blend: 0 })
+assert.deepStrictEqual(M.framesAt(fr, -5), { first: 0, second: 1, blend: 0 }); assert.strictEqual(M.framesAt([], 1).first, -1)
+for (const f of ["fetch-radar", "build-map.py"]) for (const n of [600000, 5950000, 1720000, 7390000]) assert(fs.readFileSync(__dirname + "/../" + f, "utf8").includes(n), f)
+assert.strictEqual((fs.readFileSync(__dirname + "/../RadarMap.qml", "utf8").match(/\bText \{/g) || []).length, 1)
 // Both languages have the same strings
 const keys = l => Object.keys(JSON.parse(fs.readFileSync(__dirname + "/../i18n/" + l + ".json", "utf8"))).sort()
 assert.deepStrictEqual(keys("de"), keys("en"))

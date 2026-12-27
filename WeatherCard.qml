@@ -20,6 +20,13 @@ Item {
   property string selected: ""
   property string placeName: ""
   property bool picking: false
+  property bool mapping: false
+  readonly property bool plain: !picking && !mapping
+  // The map covers Germany; without radar at the place there is nothing to show
+  readonly property bool canMap: weather !== null && demo === "" && weather.radar.length > 0 && Model.mapPoint(weather.lat, weather.lon) !== null
+  onCanMapChanged: if (!canMap) mapping = false
+  onPickingChanged: if (picking) mapping = false
+  readonly property Item map: mapLoader.item
   signal pick(string key)
   signal add(var place)
   signal remove(string key)
@@ -113,11 +120,11 @@ Item {
 
     Column {
       width: parent.width
-      bottomPadding: Style.space(26)
+      bottomPadding: root.mapping ? 0 : Style.space(26)
 
       Label {
         id: placeLabel
-        width: Math.min(implicitWidth, parent.width)
+        width: Math.min(implicitWidth, parent.width - (mapButton.visible ? mapButton.width + Style.space(12) : 0))
         text: (root.placeName || root.strings.t("title")) + "  " + (root.picking ? "\u{F0143}" : "\u{F0140}")
         font.pixelSize: Style.font.subtitle
         font.bold: true
@@ -130,12 +137,13 @@ Item {
         }
       }
       Label {
-        visible: root.weather !== null
+        visible: root.weather !== null && !root.mapping
         text: root.weather ? root.deg(root.weather.temp) : ""
         font.pixelSize: Style.space(72)
         font.weight: Font.Light
       }
       Label {
+        visible: !root.mapping
         width: parent.width
         text: root.demo !== "" ? root.strings.t("demo." + root.demo)
           : root.weather ? root.strings.t("icon." + root.weather.icon)
@@ -144,7 +152,7 @@ Item {
         wrapMode: Text.WordWrap
       }
       Label {
-        visible: root.days.length > 0
+        visible: root.days.length > 0 && !root.mapping
         text: root.days.length > 0 ? root.strings.t("range").arg(root.deg(root.days[0].max)).arg(root.deg(root.days[0].min)) : ""
       }
     }
@@ -169,7 +177,7 @@ Item {
 
     // Official warnings; a click unfolds what, when and what to do
     Repeater {
-      model: root.weather && !root.picking ? root.weather.alerts : []
+      model: root.weather && root.plain ? root.weather.alerts : []
       Glass {
         id: alertBox
         required property var modelData
@@ -270,7 +278,23 @@ Item {
     }
 
     Glass {
-      visible: root.hours.length > 0 && !root.picking
+      visible: root.mapping
+      height: mapLoader.item ? mapLoader.item.implicitHeight : 0
+      Loader {
+        id: mapLoader
+        width: parent.width
+        active: root.mapping && root.running
+        sourceComponent: RadarMap {
+          strings: root.strings
+          lat: root.weather ? root.weather.lat : 0
+          lon: root.weather ? root.weather.lon : 0
+          placeName: root.placeName
+        }
+      }
+    }
+
+    Glass {
+      visible: root.hours.length > 0 && root.plain
       height: Style.space(root.hours.some(function(h) { return h.chance !== null && h.chance >= 10 }) ? 98 : 84)
       ListView {
         anchors.fill: parent
@@ -304,7 +328,7 @@ Item {
     }
 
     Glass {
-      visible: root.days.length > 0 && !root.picking
+      visible: root.days.length > 0 && root.plain
       height: week.implicitHeight + Style.space(14)
       Column {
         id: week
@@ -354,7 +378,7 @@ Item {
     }
 
     Glass {
-      visible: root.weather !== null && !root.picking
+      visible: root.weather !== null && root.plain
       height: details.implicitHeight + Style.space(16)
       Grid {
         id: details
@@ -428,5 +452,20 @@ Item {
         color: "#dfe6f2"
       }
     }
+  }
+
+  // Opens and closes the radar map
+  Rectangle {
+    id: mapButton
+    visible: root.canMap && !root.picking
+    anchors { right: parent.right; top: parent.top; rightMargin: root.pad; topMargin: root.pad - Style.space(4) }
+    width: mapLabel.implicitWidth + Style.space(20)
+    height: Style.space(28)
+    radius: height / 2
+    color: root.glassColor
+    border.width: 1
+    border.color: Qt.rgba(1, 1, 1, mapArea.containsMouse ? 0.7 : 0.25)
+    Label { id: mapLabel; anchors.centerIn: parent; text: root.mapping ? "\u{F0156}  " + root.strings.t("radar.close") : "\u{F0437}  " + root.strings.t("radar"); font.bold: true }
+    MouseArea { id: mapArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.mapping = !root.mapping }
   }
 }

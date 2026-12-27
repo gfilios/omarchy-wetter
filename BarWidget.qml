@@ -33,7 +33,7 @@ BarWidget {
 
   function close() { popupOpen = false }
   // Rain on the radar changes quickly, so opening asks again after five minutes
-  onPopupOpenChanged: if (popupOpen) request(selected, 300000); else { card.picking = false; card.openAlert = "" }
+  onPopupOpenChanged: if (popupOpen) request(selected, 300000); else { card.picking = false; card.mapping = false; card.openAlert = "" }
   onSelectedChanged: request(selected, 900000)
 
   // ---- places, kept in a small file of their own
@@ -90,13 +90,14 @@ BarWidget {
   }
 
   // `omarchy-shell gfilios.wetter toggle` opens the card, `... refresh` fetches,
-  // `... demo storm` shows another sky (clear, clouds, overcast, sunset, rain,
+  // `... radar` opens the radar map, `... demo storm` shows another sky (clear, clouds, overcast, sunset, rain,
   // storm, snow, fog, night) and `... demo off` the real one again.
   ShellIpc {
     target: "gfilios.wetter"
     function toggle(): void { root.popupOpen = !root.popupOpen }
     function refresh(): void { root.broadcast("refresh") }
     function places(): void { root.popupOpen = true; card.picking = true }
+    function radar(): void { root.demo = ""; root.popupOpen = true; card.picking = false; card.mapping = card.canMap }
     function demo(name: string): void { root.demo = Model.demo(name) ? name : "" }
   }
 
@@ -156,13 +157,16 @@ BarWidget {
     contentWidth: popup.fittedContentWidth(Style.space(400))
     contentHeight: popup.fittedContentHeight(card.implicitHeight)
 
-    // Escape closes; left and right step through the places, or the preview
+    // Escape closes; left and right step through the places, the preview or
+    // the pictures of the radar map, which space starts and stops
     Item {
       id: keys
       focus: true
-      Keys.onEscapePressed: root.close()
-      Keys.onLeftPressed: root.demo !== "" ? root.stepDemo(-1) : root.step(-1)
-      Keys.onRightPressed: root.demo !== "" ? root.stepDemo(1) : root.step(1)
+      Keys.onEscapePressed: if (card.mapping) card.mapping = false; else root.close()
+      Keys.onSpacePressed: if (card.map) { card.map.touched = true; card.map.toggle() }
+      function frame(by) { if (card.map && card.map.film) { card.map.touched = true; card.map.step(by) } }
+      Keys.onLeftPressed: card.mapping ? frame(-1) : root.demo !== "" ? root.stepDemo(-1) : root.step(-1)
+      Keys.onRightPressed: card.mapping ? frame(1) : root.demo !== "" ? root.stepDemo(1) : root.step(1)
     }
     Flickable {
       anchors.fill: parent

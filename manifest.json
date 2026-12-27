@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "gfilios.wetter",
   "name": "Wetter",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "gfilios",
   "description": "Weather from Deutscher Wetterdienst (via Bright Sky) with a live rendered sky",
   "kinds": ["bar-widget"],
