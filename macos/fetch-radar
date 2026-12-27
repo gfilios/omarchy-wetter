@@ -1,0 +1,49 @@
+#!/bin/bash
+# Fetches DWD's radar pictures for the map: the last hour and the forecast for
+# the next two, one every ten minutes. Prints a line of JSON whenever there are
+# more to show: {"run", "last", "frames": [{"time", "file"}]}.
+# Called only while the map is open. The macOS edition of ../fetch-radar: the
+# pictures live in the user's cache folder and are fetched once per run.
+set -o pipefail
+export LC_ALL=C
+dir=$HOME/Library/Caches/gfilios.wetter
+mkdir -p -m 700 "$dir" && cd "$dir" || exit 2
+# One at a time; shlock takes over the lock of a process that is gone
+for (( i = 0; i < 120; i++ )); do shlock -f lock -p $$ && break; sleep 0.5; done
+[[ $(cat lock 2>/dev/null) == "$$" ]] || exit 2
+trap 'rm -f lock' EXIT
+trap 'exit 1' TERM INT HUP
+
+# A picture is out about five minutes after it was measured
+run=$(( ($(date +%s) - 300) / 300 * 300 ))
+url="https://maps.dwd.de/geoserver/dwd/wms?service=WMS&version=1.1.1&request=GetMap&layers=Niederschlagsradar&styles=&srs=EPSG:3857&bbox=600000,5950000,1720000,7390000&width=700&height=900&format=image/png8&transparent=true&time="
+png() { [[ $(head -c 8 "$1" 2>/dev/null | od -An -tx1 | tr -d ' \n') == 89504e470d0a1a0a ]]; }
+
+shopt -s nullglob
+fetch() { # MINUTES...: fetches what is missing, then prints all there is
+  local want=() m t f
+  for m; do
+    t=$(( run + m * 60 ))
+    [[ -f $run-$t.png ]] || want+=(-o "$run-$t.$$.part" "$url$(date -u -r "$t" +%FT%H:%M:00.000Z)")
+  done
+  (( ${#want[@]} )) && curl -fsS --proto '=https' --parallel --parallel-max 3 --connect-timeout 6 --max-time 30 --max-filesize 1000000 "${want[@]}"
+  for f in "$run"-*."$$.part"; do if png "$f"; then mv "$f" "${f%.$$.part}.png"; else rm -f "$f"; fi; done
+  show "$run"
+}
+show() { # RUN: prints its pictures
+  local files=("$1"-*.png)
+  (( ${#files[@]} )) || return 1
+  printf '%s\n' "${files[@]}" | jq -Rnc --arg dir "$dir" --argjson run "$1" --argjson last "$last" \
+    '{run: $run, last: $last, frames: [inputs | {time: (capture("-(?<t>[0-9]+)\\.png$").t | tonumber), file: ($dir + "/" + .)}] | sort_by(.time)}'
+}
+# The current picture first, so there is something to see at once
+last=false
+# ... unless there is a film from a few minutes ago to bridge the wait
+for (( old = run - 300; old >= run - 1200; old -= 300 )); do
+  files=("$old"-*.png)
+  (( ${#files[@]} >= 10 )) && { show "$old"; break; }
+done
+fetch 0 && fetch 10 20 30 40 && fetch 50 60 70 80 && fetch 90 100 110 120
+last=true
+fetch $(seq -60 10 120) && files=("$run"-*.png) && (( ${#files[@]} >= 10 )) || { echo "radar pictures unavailable" >&2; exit 3; }
+for f in [0-9]*-[0-9]*.png [0-9]*-[0-9]*.part; do [[ $f == "$run"-*.png ]] || rm -f "$f"; done
