@@ -2,7 +2,7 @@
 
 Weather from [Deutscher Wetterdienst](https://www.dwd.de) (DWD) in the [Omarchy](https://omarchy.org) bar. A click opens a card with a live rendered sky behind the numbers: sun, drifting clouds, sunset, rain on the glass, lightning, snow, fog, and a starry night with the moon in its current phase.
 
-![The weather card and its skies](preview.png)
+![The weather card, the radar map and some of the skies](preview.png)
 
 *Wetter aus Daten des Deutschen Wetterdienstes für die Omarchy-Leiste, mit einem lebendig gezeichneten Himmel. Die Karte erscheint auf Deutsch oder Englisch, je nach Systemsprache.*
 
