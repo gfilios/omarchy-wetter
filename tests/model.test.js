@@ -55,7 +55,12 @@ assert(M.nowcast(M.demoRadar("rain", t0), t0).kind === "from" && M.nowcast(M.dem
 // Radar map
 const near = (p, x, y) => Math.abs(p.x - x) < 0.002 && Math.abs(p.y - y) < 0.002
 assert(near(M.mapPoint(51.32, 9.5), 0.4085, 0.4937)); assert.strictEqual(M.mapPoint(39.57, 2.65), null)
-assert(!M.mapCities(M.mapPoint(51.0, 7.0)).some(c => c.name === "Köln")); assert(M.mapCities(null).length === 10)
+const geo = M.parseMap(fs.readFileSync(__dirname + "/../map/map.json", "utf8")); assert(geo); assert.strictEqual(M.parseMap("{}"), null)
+const home = { name: "Kassel", x: 0.4085 * 1120, y: 0.4937 * 1440 }
+const whole = M.mapNames(geo, { x: 0, y: 0, w: 1120, h: 1440 }, 0.33, home, 7, 14).map(n => n.name)
+assert.strictEqual(whole[0], "Kassel"); assert(whole.includes("Berlin") && whole.includes("Hamburg") && whole.includes("Rhein")); assert(new Set(whole).size === whole.length)
+const near7 = M.mapNames(geo, { x: 65, y: 630, w: 160, h: 206 }, 2.32, { name: "Neuss", x: 144.9, y: 733.4 }, 7, 14)
+assert(near7.length > 12 && near7.filter(n => n.kind === "river").some(n => n.name === "Rhein"))
 const file = "/run/user/1000/gfilios.wetter/1-2.png"
 assert.strictEqual(M.parseRadarMap("x"), null)
 assert.strictEqual(M.parseRadarMap(JSON.stringify({ run: 1, frames: [{ time: 1, file: "https://evil.example/a.png" }, { time: 1, file: "/gfilios.wetter/../1-2.png" }] })), null)

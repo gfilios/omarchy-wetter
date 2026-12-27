@@ -158,12 +158,20 @@ BarWidget {
     contentHeight: popup.fittedContentHeight(card.implicitHeight)
 
     // Escape closes; left and right step through the places, the preview or
-    // the pictures of the radar map, which space starts and stops
+    // the pictures of the radar map; space plays them, plus and minus zoom, 0 goes to the place and back
     Item {
       id: keys
       focus: true
       Keys.onEscapePressed: if (card.mapping) card.mapping = false; else root.close()
       Keys.onSpacePressed: if (card.map) { card.map.touched = true; card.map.toggle() }
+      Keys.onPressed: function(event) {
+        if (!card.map) return
+        if (event.text === "+") card.map.zoomBy(2)
+        else if (event.text === "-") card.map.zoomBy(0.5)
+        else if (event.text === "0") card.map.toggleZoom()
+        else return
+        event.accepted = true
+      }
       function frame(by) { if (card.map && card.map.film) { card.map.touched = true; card.map.step(by) } }
       Keys.onLeftPressed: card.mapping ? frame(-1) : root.demo !== "" ? root.stepDemo(-1) : root.step(-1)
       Keys.onRightPressed: card.mapping ? frame(1) : root.demo !== "" ? root.stepDemo(1) : root.step(1)

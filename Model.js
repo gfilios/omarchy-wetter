@@ -278,8 +278,6 @@ function demoRadar(name, now) {
 
 // ---- radar map: Web Mercator metres, same as in fetch-radar and build-map.py
 var MAP = { west: 600000, south: 5950000, east: 1720000, north: 7390000 }
-var CITIES = [["Berlin", 52.52, 13.40], ["Hamburg", 53.55, 9.99], ["München", 48.14, 11.58], ["Köln", 50.94, 6.96], ["Frankfurt", 50.11, 8.68],
-  ["Stuttgart", 48.78, 9.18], ["Leipzig", 51.34, 12.37], ["Hannover", 52.37, 9.73], ["Rostock", 54.09, 12.10], ["Nürnberg", 49.45, 11.08]]
 // Position on the map, 0..1 from the top left; null outside
 function mapPoint(lat, lon) {
   var r = 6378137, rad = Math.PI / 180
@@ -287,10 +285,62 @@ function mapPoint(lat, lon) {
   var y = (MAP.north - r * Math.log(Math.tan(Math.PI / 4 + lat * rad / 2))) / (MAP.north - MAP.south)
   return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x: x, y: y } : null
 }
-// Cities for orientation, without those whose name would run into the place's
-function mapCities(place) {
-  return CITIES.map(function(c) { var p = mapPoint(c[1], c[2]); return { name: c[0], x: p.x, y: p.y } })
-    .filter(function(c) { return !place || Math.abs(c.x - place.x) > 0.24 || Math.abs(c.y - place.y) > 0.045 })
+// The detail map: vector paths and names made by build-map.py, in kilometres
+// from the top left corner (1120 x 1440)
+function parseMap(text) {
+  var raw
+  try { raw = JSON.parse(text) } catch (e) { return null }
+  return raw && raw.far && raw.near && Array.isArray(raw.towns) && Array.isArray(raw.riverNames) ? raw : null
+}
+// Names for the visible part: the place itself, then the largest towns, then
+// rivers, each only where it covers no other. `view` is {x, y, w, h} in
+// kilometres, `scale` pixels per kilometre, `letter` the width of a letter and
+// `line` the height of a line in pixels.
+function mapNames(map, view, scale, place, letter, line) {
+  var taken = [], out = []
+  function put(name, x, y, kind, gap) {
+    return kind === "river" ? set(name, x, y, kind, gap, false) : set(name, x, y, kind, gap, false) || set(name, x, y, kind, gap, true)
+  }
+  function set(name, x, y, kind, gap, left) {
+    var px = (x - view.x) * scale, py = (y - view.y) * scale, w = name.length * letter + 10
+    var box = kind === "river" ? [px - w / 2, py - line / 2, px + w / 2, py + line / 2] : left ? [px - w, py - line / 2, px + 5, py + line / 2] : [px - 5, py - line / 2, px + w, py + line / 2]
+    if (box[0] < 2 || box[1] < 2 || box[2] > view.w * scale - 2 || box[3] > view.h * scale - 2) return false
+    for (var i = 0; i < taken.length; i++) {
+      var t = taken[i]
+      if (box[0] < t[2] + gap && box[2] > t[0] - gap && box[1] < t[3] + gap && box[3] > t[1] - gap) return false
+    }
+    taken.push(box)
+    out.push({ name: name, x: x, y: y, kind: kind, left: left })
+    return true
+  }
+  // Corners with the clock, the buttons and the source
+  taken.push([0, 0, 96, 58], [view.w * scale - 44, 0, view.w * scale, 112], [view.w * scale - 160, view.h * scale - 20, view.w * scale, view.h * scale])
+  if (place) {
+    // On the side where it hides no larger town
+    var hides = map.towns.slice(0, 200).some(function(t) {
+      var dx = (t[1] - place.x) * scale
+      return t[0] !== place.name && dx > 0 && dx < place.name.length * letter + 14 && Math.abs(t[2] - place.y) * scale < line
+    })
+    if (!set(place.name, place.x, place.y, "place", 0, hides)) put(place.name, place.x, place.y, "place", 0)
+  }
+  var close = scale > 1, next = 0
+  function towns(count) {
+    for (; next < map.towns.length && count > 0; next++) {
+      var t = map.towns[next]
+      if (place && t[0] === place.name && Math.abs(t[1] - place.x) + Math.abs(t[2] - place.y) < 12) continue
+      if (put(t[0], t[1], t[2], "town", close ? 5 : 12)) count--
+    }
+  }
+  towns(close ? 7 : 13)
+  var cx = view.x + view.w / 2, cy = view.y + view.h / 2
+  map.riverNames.forEach(function(r) {
+    var spots = r.slice(1).filter(function(p) { return p[0] > view.x && p[0] < view.x + view.w && p[1] > view.y && p[1] < view.y + view.h })
+    if (spots.length < (close ? 1 : 20) || !close && /kanal/i.test(r[0])) return
+    spots.sort(function(a, b) { return Math.hypot(a[0] - cx, a[1] - cy) - Math.hypot(b[0] - cx, b[1] - cy) })
+    for (var k = 0; k < spots.length; k++) if (put(r[0], spots[k][0], spots[k][1], "river", 4)) return
+  })
+  if (close) towns(20)
+  return out
 }
 function parseRadarMap(line) {
   var raw
@@ -328,4 +378,4 @@ function demo(name) {
 
 function compass(deg) { return ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round((((deg % 360) + 360) % 360) / 45) % 8] }
 
-if (typeof module !== "undefined") module.exports = { mapPoint: mapPoint, mapCities: mapCities, parseRadarMap: parseRadarMap, framesAt: framesAt, nowcast: nowcast, barHeight: barHeight, demoRadar: demoRadar, alertWords: alertWords, alertKey: alertKey, clean: clean, parsePlaces: parsePlaces, placeKey: placeKey, geocodeUrl: geocodeUrl, geocodeResults: geocodeResults, dwdUrl: dwdUrl, DWD_REGIONS: DWD_REGIONS, DWD_WARNINGS: DWD_WARNINGS, DEMOS: DEMOS, number: number, parse: parse, upcoming: upcoming, days: days, sun: sun, sunTimes: sunTimes, scene: scene, demo: demo, compass: compass, icon: icon, moonLit: moonLit }
+if (typeof module !== "undefined") module.exports = { mapPoint: mapPoint, parseMap: parseMap, mapNames: mapNames, parseRadarMap: parseRadarMap, framesAt: framesAt, nowcast: nowcast, barHeight: barHeight, demoRadar: demoRadar, alertWords: alertWords, alertKey: alertKey, clean: clean, parsePlaces: parsePlaces, placeKey: placeKey, geocodeUrl: geocodeUrl, geocodeResults: geocodeResults, dwdUrl: dwdUrl, DWD_REGIONS: DWD_REGIONS, DWD_WARNINGS: DWD_WARNINGS, DEMOS: DEMOS, number: number, parse: parse, upcoming: upcoming, days: days, sun: sun, sunTimes: sunTimes, scene: scene, demo: demo, compass: compass, icon: icon, moonLit: moonLit }

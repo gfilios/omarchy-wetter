@@ -25,7 +25,7 @@ It needs Omarchy with the Quickshell bar, and `curl` and `jq`. The shaders come 
 | Left / Right | Previous or next place |
 | Escape | Close |
 | Click on a warning | Unfold when it applies, what to expect and what to do |
-| Rain radar | Open the radar map. Click the map to zoom to your place, drag the slider, Space plays or pauses, Left / Right step ten minutes, Escape goes back |
+| Rain radar | Open the radar map. Click the map (or `0`) to go to your place and back, scroll, pinch or `+` / `-` to zoom, drag to move. Space plays or pauses, Left / Right step ten minutes, Escape goes back |
 | `dwd.de` | Open DWD's page for the region |
 
 The first place is the one Omarchy uses for its own weather.
@@ -44,7 +44,7 @@ omarchy-shell gfilios.wetter demo off    # back to the real weather
 ## Rain and warnings
 
 - **Rain in the next two hours**, in steps of five minutes from DWD's radar, for the few square kilometres around the place. It appears only when some is coming.
-- **Radar map** of Germany as a film: the last hour as measured and DWD's forecast for the next two, every ten minutes.
+- **Radar map** of Germany as a film: the last hour as measured and DWD's forecast for the next two, every ten minutes. Zoom in for rivers and some 2900 towns.
 - **Official warnings** in the color of their level, with the full text a click away.
 
 ## Coverage
@@ -74,7 +74,7 @@ rm ~/.local/state/omarchy/gfilios.wetter.json   # your places
 ```bash
 node tests/model.test.js   # tests
 ./build-shaders.sh         # after changing a shader; needs qsb from qt6-shadertools
-./build-map.py             # only to redraw the borders on the map
+./build-map.py             # only to redraw the map
 omarchy plugin validate .
 ```
 
@@ -83,7 +83,8 @@ Strings are in `i18n/`. To add a language, copy `en.json` to its language code a
 ## Data and license
 
 - Weather data: [Deutscher Wetterdienst](https://www.dwd.de/copyright), served by [Bright Sky](https://brightsky.dev), rearranged and summarised for the card. This project is not affiliated with DWD.
-- Radar pictures: Deutscher Wetterdienst, recolored. Borders on the map: © GeoBasis-DE / BKG 2021 (modified), via DWD.
+- Radar pictures: Deutscher Wetterdienst, recolored.
+- Borders, rivers, lakes and towns on the map: © [BKG](https://www.bkg.bund.de) (2026) [dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0), VG250, VG250-EW and DLM1000, simplified by `build-map.py`.
 - Place search: [Open-Meteo](https://open-meteo.com) with data from [GeoNames](https://www.geonames.org), CC BY 4.0.
 - Code: [MIT](LICENSE).
 
