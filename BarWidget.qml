@@ -136,7 +136,9 @@ BarWidget {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: root.weather ? Model.icon(root.weather.icon) + " " + Model.number(root.weather.temp, 0) + "°" : "\u{F0590}"
+    // A bar at the side has room for the temperature only
+    text: !root.weather ? "\u{F0590}" : Model.icon(root.weather.icon) + " "
+      + (root.vertical ? Model.number(root.weather.temp, 0) + "°" : Model.barText(root.weather, root.now))
     active: root.weather !== null && root.weather.alerts.length > 0
     tooltipText: root.placeName !== "" ? catalog.t("tooltipPlace").arg(root.placeName) : catalog.t("tooltip")
     onPressed: function(mouseButton) {

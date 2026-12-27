@@ -204,6 +204,12 @@ function number(v, decimals, separator) {
   return s.replace(".", separator || ".").replace("-", "\u2212")
 }
 
+// For the bar: the temperature now, then today's lowest and highest as in the card
+function barText(weather, now) {
+  var deg = function(v) { return number(v, 0) + "°" }, today = days(weather.hours, now, 1)[0]
+  return deg(weather.temp) + (today ? "  " + deg(today.min) + "/" + deg(today.max) : "")
+}
+
 // Names from the network: no markup, no control characters, bounded
 function clean(v) { return String(v === null || v === undefined ? "" : v).replace(/[<>&\u0000-\u001f\u007f]/g, "").trim().slice(0, 60) }
 
@@ -378,4 +384,4 @@ function demo(name) {
 
 function compass(deg) { return ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round((((deg % 360) + 360) % 360) / 45) % 8] }
 
-if (typeof module !== "undefined") module.exports = { mapPoint: mapPoint, parseMap: parseMap, mapNames: mapNames, parseRadarMap: parseRadarMap, framesAt: framesAt, nowcast: nowcast, barHeight: barHeight, demoRadar: demoRadar, alertWords: alertWords, alertKey: alertKey, clean: clean, parsePlaces: parsePlaces, placeKey: placeKey, geocodeUrl: geocodeUrl, geocodeResults: geocodeResults, dwdUrl: dwdUrl, DWD_REGIONS: DWD_REGIONS, DWD_WARNINGS: DWD_WARNINGS, DEMOS: DEMOS, number: number, parse: parse, upcoming: upcoming, days: days, sun: sun, sunTimes: sunTimes, scene: scene, demo: demo, compass: compass, icon: icon, moonLit: moonLit }
+if (typeof module !== "undefined") module.exports = { mapPoint: mapPoint, parseMap: parseMap, mapNames: mapNames, parseRadarMap: parseRadarMap, framesAt: framesAt, nowcast: nowcast, barHeight: barHeight, demoRadar: demoRadar, alertWords: alertWords, alertKey: alertKey, clean: clean, parsePlaces: parsePlaces, placeKey: placeKey, geocodeUrl: geocodeUrl, geocodeResults: geocodeResults, dwdUrl: dwdUrl, DWD_REGIONS: DWD_REGIONS, DWD_WARNINGS: DWD_WARNINGS, DEMOS: DEMOS, number: number, barText: barText, parse: parse, upcoming: upcoming, days: days, sun: sun, sunTimes: sunTimes, scene: scene, demo: demo, compass: compass, icon: icon, moonLit: moonLit }

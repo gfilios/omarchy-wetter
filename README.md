@@ -33,6 +33,8 @@ The weather then appears in the menu bar; there is no icon in the Dock. To start
 
 ## Use
 
+The bar shows the temperature now and today's lowest and highest: `7°  2°/9°`. An Omarchy bar at the side of the screen has room for the temperature now only.
+
 In the bar:
 
 | | Omarchy | macOS |

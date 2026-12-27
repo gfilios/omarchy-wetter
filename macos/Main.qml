@@ -126,7 +126,7 @@ Window {
   Component.onCompleted: refresh()
 
   // ---- the item in the menu bar
-  readonly property var status: [weather ? Model.icon(weather.icon) : "\u{F0590}", weather ? Model.number(weather.temp, 0) + "°" : "",
+  readonly property var status: [weather ? Model.icon(weather.icon) : "\u{F0590}", weather ? Model.barText(weather, now) : "",
     weather !== null && weather.alerts.length > 0, placeName !== "" ? catalog.t("tooltipPlace").arg(placeName) : catalog.t("tooltip")]
   onStatusChanged: Native.setStatus(status[0], status[1], status[2], status[3])
   property real closedAt: 0
